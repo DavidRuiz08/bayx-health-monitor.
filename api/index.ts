@@ -1,6 +1,6 @@
 import postgres, { type Sql } from 'postgres';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { handleApiRequest } from '../server/apiHandler';
+import { handleApiRequest } from '../server/apiHandler.js';
 
 type SqlValue = string | number | boolean | Date | Uint8Array | null;
 type VercelRequest = IncomingMessage & { body?: unknown };
