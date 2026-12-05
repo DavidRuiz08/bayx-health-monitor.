@@ -1,6 +1,6 @@
 import postgres, { type Sql } from 'postgres';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { handleApiRequest } from '../server/apiHandler.js';
+import { DatabaseConfigurationError, handleApiRequest } from '../server/apiHandler.js';
 
 type SqlValue = string | number | boolean | Date | Uint8Array | null;
 type VercelRequest = IncomingMessage & { body?: unknown };
@@ -9,7 +9,13 @@ let sqlClient: Sql | undefined;
 
 const getDatabase = () => {
   const connectionString = process.env.DATABASE_URL;
-  if (!connectionString) throw new Error('DATABASE_URL no está configurado.');
+  if (!connectionString) {
+    return {
+      prepare() {
+        throw new DatabaseConfigurationError('DATABASE_URL no está configurado.');
+      },
+    };
+  }
   sqlClient ??= postgres(connectionString, {
     max: 1,
     prepare: false,

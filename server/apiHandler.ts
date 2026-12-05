@@ -13,6 +13,8 @@ interface QueryDatabase {
   prepare(query: string): QueryStatement;
 }
 
+export class DatabaseConfigurationError extends Error {}
+
 interface Env {
   DB: QueryDatabase;
   APP_PASSWORD?: string;
@@ -672,6 +674,9 @@ export const handleApiRequest = async ({ request, env }: ApiContext): Promise<Re
     return json({ error: 'Ruta no encontrada.' }, 404);
   } catch (error) {
     console.error('API request failed:', error);
+    if (error instanceof DatabaseConfigurationError) {
+      return json({ error: 'La base de datos no está configurada en Vercel.' }, 503);
+    }
     if (error instanceof RangeError) return json({ error: error.message }, 413);
     if (error instanceof TypeError) return json({ error: error.message }, 400);
     return json({ error: 'Error interno procesando la solicitud.' }, 500);
