@@ -26,6 +26,10 @@ El dashboard consulta `GET /api/iot/telemetry` cada 5 segundos y actualiza histo
 5. Despliega desde Vercel. La plataforma asignará una URL `*.vercel.app`; usa esa URL para la app y para la ESP32.
 6. La app y las lecturas privadas fallan de forma cerrada si no se configuran los secretos. Agrega el valor de `DEVICE_TOKEN` al firmware como encabezado `X-Device-Token`.
 
+### Monitoreo gratuito con UptimeRobot
+
+En el plan Free, crea un monitor HTTP(s) cada 5 minutos para `https://bayx-health-monitor-psi.vercel.app/api/health`. Responde `200` solo cuando la configuración privada y las tablas de Supabase están listas; en caso contrario responde `503`. No es necesario activar la prueba Pro.
+
 ### Estructura del Payload JSON enviado por el ESP32:
 ```json
 {

@@ -477,6 +477,19 @@ export const handleApiRequest = async ({ request, env }: ApiContext): Promise<Re
   }
 
   try {
+    if (path === '/api/health' && method === 'GET') {
+      if (!env.APP_PASSWORD || !env.SESSION_SECRET || !env.DEVICE_TOKEN) {
+        return json({ status: 'unavailable' }, 503);
+      }
+      try {
+        await env.DB.prepare('SELECT 1 FROM telemetry, tasks, alerts LIMIT 0').all();
+      } catch (error) {
+        console.error('Health check dependency check failed:', error);
+        return json({ status: 'unavailable' }, 503);
+      }
+      return json({ status: 'ok' });
+    }
+
     if (path === '/api/auth/login' && method === 'POST') {
       if (!env.APP_PASSWORD || !env.SESSION_SECRET) {
         return json({ error: 'El acceso privado todavía no está configurado.' }, 503);
