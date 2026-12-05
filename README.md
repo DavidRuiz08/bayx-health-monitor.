@@ -12,9 +12,19 @@ El backend de la aplicación expone el siguiente endpoint HTTP para recibir los 
 
 - **Método:** `POST`
 - **Ruta Relativa:** `/api/iot/telemetry`
-- **URL Completa en Desarrollo:** `https://ais-dev-2amvmfo2qarvmtwh57t23a-904360900550.us-east1.run.app/api/iot/telemetry`
-- **URL en Producción (Vercel):** `https://tu-proyecto.vercel.app/api/iot/telemetry`
-- **Cabeceras:** `Content-Type: application/json`
+- **URL de Producción:** `https://TU-PROYECTO.vercel.app/api/iot/telemetry`
+- **Cabeceras:** `Content-Type: application/json`, `X-Device-Token: TU_TOKEN_IOT`
+
+El dashboard consulta `GET /api/iot/telemetry` cada 5 segundos y actualiza historial, tareas y alertas cada 15 segundos. El acceso a lecturas, historial, tareas y alertas requiere iniciar sesión. La API conserva la telemetría en Supabase Postgres; los campos que el sensor no envíe aparecen como **Sin dato**.
+
+### Despliegue gratuito en Vercel + Supabase
+
+1. Crea un proyecto gratuito de Supabase y ejecuta `supabase/schema.sql` desde **SQL Editor**.
+2. Copia la URL de conexión del **Transaction pooler** de Supabase. No la publiques ni la agregues a Git.
+3. Importa este repositorio en Vercel con tu cuenta de GitHub.
+4. En **Settings → Environment Variables** de Vercel, configura `DATABASE_URL` con la URL del pooler, `APP_PASSWORD` con una contraseña fuerte, `SESSION_SECRET` con un valor aleatorio largo y `DEVICE_TOKEN` con el token de la ESP32. Define los valores solo en Vercel; no los envíes por chat ni los guardes en el repositorio.
+5. Despliega desde Vercel. La plataforma asignará una URL `*.vercel.app`; usa esa URL para la app y para la ESP32.
+6. La app y las lecturas privadas fallan de forma cerrada si no se configuran los secretos. Agrega el valor de `DEVICE_TOKEN` al firmware como encabezado `X-Device-Token`.
 
 ### Estructura del Payload JSON enviado por el ESP32:
 ```json
@@ -37,8 +47,8 @@ El backend de la aplicación expone el siguiente endpoint HTTP para recibir los 
 
 ```
 bayx-health-monitor/
-├── api/                       # Handlers serverless para despliegue en Vercel
-│   └── index.ts               # Endpoint serverless /api/iot/telemetry
+├── api/                       # Función serverless para Vercel
+│   └── [[...path]].ts         # API privada conectada a Supabase Postgres
 ├── src/
 │   ├── components/            # Componentes modulares de interfaz
 │   │   ├── Navbar.tsx         # Barra superior (Top Bar Contract 3 zonas)
@@ -66,7 +76,8 @@ bayx-health-monitor/
 │   ├── App.tsx                # Ensamblado principal de vistas
 │   ├── index.css              # Tailwind CSS v4 (@custom-variant dark)
 │   └── main.tsx               # Entry point de React 19
-├── server.ts                  # Servidor Full-Stack Express con SSE en tiempo real
+├── server/apiHandler.ts       # Rutas API privadas compartidas
+├── supabase/schema.sql        # Esquema persistente de telemetría, tareas y alertas
 ├── vercel.json                # Configuración de despliegue continuo en Vercel
 ├── package.json
 └── tsconfig.json
@@ -74,9 +85,9 @@ bayx-health-monitor/
 
 ---
 
-## 🚀 Despliegue Automático en Vercel
+## 🚀 Despliegue en Vercel
 
-El proyecto incluye el archivo `vercel.json` preconfigurado para compilar la aplicación React SPA y direccionar las rutas `/api/*` hacia funciones serverless.
+El proyecto incluye `vercel.json` para compilar la aplicación React SPA; las rutas `/api/*` se ejecutan como función serverless y guardan sus datos en Supabase.
 
 ### Pasos para conectar con Vercel:
 1. Sube tu código a GitHub (ver instrucciones de Git abajo).
@@ -86,7 +97,8 @@ El proyecto incluye el archivo `vercel.json` preconfigurado para compilar la apl
 5. Las configuraciones de compilación ya están listas:
    - **Build Command:** `npm run build`
    - **Output Directory:** `dist`
-6. Haz clic en **"Deploy"**. Vercel configurará el despliegue automático: cada vez que hagas `git push` a la rama `main`, Vercel compilará y desplegará la nueva versión automáticamente.
+6. Agrega en Vercel las variables `DATABASE_URL`, `APP_PASSWORD`, `SESSION_SECRET` y `DEVICE_TOKEN` antes de desplegar.
+7. Haz clic en **"Deploy"**. Vercel configurará el despliegue automático: cada vez que hagas `git push` a la rama `main`, Vercel compilará y desplegará la nueva versión automáticamente.
 
 ---
 

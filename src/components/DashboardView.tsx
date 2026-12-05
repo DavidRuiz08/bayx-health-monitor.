@@ -31,12 +31,22 @@ interface DashboardViewProps {
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
-  const { vitals, patient, device, activeAlertCount, tasks } = useHealthData();
+  const { vitals, cameraImage, patient, device, isConnected, activeAlertCount, tasks } = useHealthData();
 
-  const isHrWarning = vitals.heartRate > patient.thresholds.maxHeartRate;
-  const isSpo2Warning = vitals.spO2 < patient.thresholds.minSpO2;
-  const isTempWarning = vitals.temperature >= patient.thresholds.maxTemperature;
-  const isFallActive = vitals.fallDetected;
+  const isHrWarning =
+    vitals.heartRate !== null &&
+    (vitals.heartRate < patient.thresholds.minHeartRate || vitals.heartRate > patient.thresholds.maxHeartRate);
+  const isSpo2Warning = vitals.spO2 !== null && vitals.spO2 < patient.thresholds.minSpO2;
+  const isTempWarning = vitals.temperature !== null && vitals.temperature >= patient.thresholds.maxTemperature;
+  const isFallActive = vitals.fallDetected === true;
+  const sensors = [
+    ['MAX30102 · Pulso/SpO₂', device.sensors.max30102],
+    ['MLX90614 · Temperatura', device.sensors.mlx90614],
+    ['MPU6050 · Movimiento', device.sensors.mpu6050],
+    ['Cámara', device.sensors.camera],
+    ['OLED SSD1306', device.sensors.ssd1306],
+    ['Buzzer', device.sensors.buzzer],
+  ] as const;
 
   const pendingTasksCount = tasks.filter((t) => t.status === 'pending').length;
 
@@ -71,11 +81,41 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
             <span className="text-slate-400">DISPOSITIVO: </span>
             <span className="text-cyan-600 dark:text-cyan-400 font-bold">{device.model}</span>
           </div>
-          <div className="px-3 py-1.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 rounded-lg text-emerald-700 dark:text-emerald-300">
-            <span className="font-bold">● ONLINE</span> (I2C OK)
+          <div className={`px-3 py-1.5 rounded-lg border ${
+            isConnected
+              ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300'
+              : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-500'
+          }`}>
+            <span className="font-bold">● {isConnected ? 'API CONECTADA' : 'SIN CONEXIÓN'}</span>
           </div>
         </div>
       </div>
+
+      <section className="p-5 bg-white dark:bg-[#0e131f] border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">Estado del hardware ESP32</h2>
+          <span className="text-xs text-slate-500 font-mono">
+            ID: {device.deviceId || 'No reportado'} · IP: {device.ipAddress || 'No reportada'} · Firmware: {device.firmwareVersion}
+          </span>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+          {sensors.map(([name, status]) => (
+            <div key={name} className="p-3 bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-slate-100 dark:border-slate-800">
+              <p className="text-xs font-medium text-slate-700 dark:text-slate-200">{name}</p>
+              <p className={`mt-1 text-[11px] font-mono ${
+                status === true ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'
+              }`}>
+                {status === true ? 'Reportando' : status === false ? 'No detectado' : 'Sin dato'}
+              </p>
+            </div>
+          ))}
+        </div>
+        <p className="mt-3 text-[11px] text-slate-500">
+          Última lectura: {device.lastPing ? new Date(device.lastPing).toLocaleString() : 'Sin lectura recibida'}
+          {' · Estado: '}
+          {device.status === 'TRANSMITTING' ? 'Transmitiendo' : device.status === 'STANDBY' ? 'Sin transmisión reciente' : device.status === 'OFFLINE' ? 'Desconectado' : 'Conectado'}
+        </p>
+      </section>
 
       {/* Critical Fall Alert Banner (High prominence if MPU6050 detected a fall) */}
       {isFallActive && (
@@ -101,11 +141,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
       )}
 
       {/* Primary ECG Oscilloscope Waveform */}
-      <EcgMonitor
-        heartRate={vitals.heartRate}
-        isNormal={!isHrWarning}
-        enableAudioPulse={false}
-      />
+      {vitals.heartRate !== null ? (
+        <EcgMonitor heartRate={vitals.heartRate} isNormal={!isHrWarning} enableAudioPulse={false} />
+      ) : (
+        <div className="p-6 bg-slate-950 dark:bg-[#07090e] border border-slate-200 dark:border-slate-800 rounded-xl text-sm text-slate-400">
+          Sin frecuencia cardíaca recibida para mostrar el trazado.
+        </div>
+      )}
 
       {/* 4 Big Medical Telemetry Cards (Matching PDF Page 3 & 6) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -113,11 +155,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
         <VitalCard
           title="Frecuencia Cardíaca"
           sensor="Sensor MAX30102"
-          value={vitals.heartRate}
+          value={vitals.heartRate ?? '—'}
           unit="BPM"
-          statusText={
-            isHrWarning ? 'TAQUICARDIA (> 115 BPM)' : 'RITMO SINUSAL NORMAL'
-          }
+          statusText={vitals.heartRate === null ? 'SIN DATO' : isHrWarning ? 'FUERA DE RANGO' : 'DENTRO DE RANGO'}
           isWarning={isHrWarning}
           icon={Heart}
           subInfo="Fotopletismografía I2C"
@@ -127,11 +167,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
         <VitalCard
           title="Saturación de Oxígeno"
           sensor="Sensor MAX30102"
-          value={vitals.spO2}
+          value={vitals.spO2 ?? '—'}
           unit="%"
-          statusText={
-            isSpo2Warning ? 'DESATURACIÓN (< 92%)' : 'OXIGENACIÓN ÓPTIMA'
-          }
+          statusText={vitals.spO2 === null ? 'SIN DATO' : isSpo2Warning ? 'DESATURACIÓN (< 92%)' : 'OXIGENACIÓN ÓPTIMA'}
           isCritical={isSpo2Warning}
           icon={Droplet}
           subInfo="Pulsioximetría Óptica"
@@ -141,11 +179,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
         <VitalCard
           title="Temperatura Corporal"
           sensor="Sensor MLX90614"
-          value={vitals.temperature.toFixed(1)}
+          value={vitals.temperature === null ? '—' : vitals.temperature.toFixed(1)}
           unit="°C"
-          statusText={
-            isTempWarning ? 'FIEBRE DETECTADA (≥ 37.8°C)' : 'NORMOTERMIA'
-          }
+          statusText={vitals.temperature === null ? 'SIN DATO' : isTempWarning ? 'FIEBRE DETECTADA' : 'DATO RECIBIDO'}
           isWarning={isTempWarning}
           icon={Thermometer}
           subInfo="Infrarrojo Sin Contacto"
@@ -155,15 +191,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
         <VitalCard
           title="Movimiento y Seguridad"
           sensor="Sensor MPU6050"
-          value={vitals.fallDetected ? '¡CAÍDA!' : 'NORMAL'}
+          value={vitals.fallDetected === null ? '—' : vitals.fallDetected ? '¡CAÍDA!' : 'NORMAL'}
           statusText={
-            vitals.fallDetected
+            vitals.fallDetected === null
+              ? 'SIN DATO DEL SENSOR'
+              : vitals.fallDetected
               ? 'IMPACTO BRUSCO DETECTADO'
               : 'SIN CAÍDAS DETECTADAS'
           }
-          isCritical={vitals.fallDetected}
+          isCritical={vitals.fallDetected === true}
           icon={ShieldCheck}
-          subInfo={vitals.movementState}
+          subInfo={vitals.movementState ?? 'Sin dato'}
         />
       </div>
 
@@ -197,21 +235,29 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
                     Última Expresión / Gesto Detectado:
                   </span>
                   <p className="text-sm font-mono font-bold text-emerald-300">
-                    {vitals.gestureDetected || 'GESTURE: SMILE (DETECTED)'}
+                    {vitals.gestureDetected || 'Sin gesto reportado'}
                   </p>
                 </div>
               </div>
 
-              <span className="text-xs font-mono text-cyan-400">99.4% CONF</span>
             </div>
 
+            <div className="mt-4 aspect-video rounded-lg bg-slate-950 border border-slate-800 overflow-hidden flex items-center justify-center">
+              {cameraImage ? (
+                <img src={cameraImage} alt="Imagen enviada por la cámara ESP32" className="w-full h-full object-contain" />
+              ) : (
+                <p className="px-4 text-xs text-slate-400 text-center">Esperando imagen de la cámara ESP32.</p>
+              )}
+            </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-3">
-              El algoritmo de visión computacional procesa los fotogramas del sensor OV2640 de la ESP32-CAM para reconocer sonrisas, señales de auxilio o gestos del paciente.
+              Imagen y gesto mostrados según los datos recibidos del dispositivo.
             </p>
           </div>
 
           <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-            <span className="text-xs text-slate-400 font-mono">Stream: 24 FPS · OV2640</span>
+            <span className="text-xs text-slate-400 font-mono">
+              {cameraImage ? 'Imagen recibida desde ESP32' : 'Sin imagen recibida'}
+            </span>
             <button
               onClick={() => onNavigate('camera')}
               className="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300 rounded-lg transition-colors"

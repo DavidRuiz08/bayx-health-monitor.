@@ -13,6 +13,7 @@ import {
   User as UserIcon,
   Radio,
   Cpu,
+  LogOut,
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
@@ -27,7 +28,7 @@ interface NavbarProps {
 
 export const Navbar: React.FC<NavbarProps> = ({ activeTab, onTabChange }) => {
   const { theme, toggleTheme } = useTheme();
-  const { user, switchUserRole, availableUsers } = useAuth();
+  const { user, switchUserRole, availableUsers, logout } = useAuth();
   const { isConnected, activeAlertCount } = useHealthData();
   const [showRoleMenu, setShowRoleMenu] = useState(false);
 
@@ -123,10 +124,10 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onTabChange }) => {
 
         {/* Zone 3: 1 Primary Action + Theme & User Profile Menu */}
         <div className="flex items-center gap-3 shrink-0">
-          {/* Real-time SSE Connection Indicator (clean text metadata) */}
+          {/* API connection indicator */}
           <div className="hidden lg:flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 font-mono">
             <Radio className={`w-3.5 h-3.5 ${isConnected ? 'text-emerald-500' : 'text-slate-400'}`} />
-            <span>{isConnected ? 'IoT Sync' : 'Reconectando'}</span>
+            <span>{isConnected ? 'API conectada' : 'Sin conexión'}</span>
           </div>
 
           {/* Theme Toggle Button */}
@@ -136,6 +137,19 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onTabChange }) => {
             title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
           >
             {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-700" />}
+          </button>
+
+          <button
+            onClick={() => {
+              void logout().catch((error: unknown) => {
+                window.alert(error instanceof Error ? error.message : 'No se pudo cerrar la sesión.');
+              });
+            }}
+            className="p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
+            title="Cerrar sesión"
+            aria-label="Cerrar sesión"
+          >
+            <LogOut className="w-4 h-4" />
           </button>
 
           {/* User Profile / Role Switcher Modal Dropdown */}

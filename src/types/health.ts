@@ -7,12 +7,12 @@
 export interface VitalSigns {
   deviceId: string;
   timestamp: string;
-  heartRate: number; // BPM (MAX30102)
-  spO2: number; // % (MAX30102)
-  temperature: number; // °C (MLX90614)
-  movementState: 'NORMAL - ACTIVIDAD LEVE' | 'REPOSO' | 'ACTIVIDAD MODERADA' | 'MOVIMIENTO BRUSCO';
-  fallDetected: boolean; // MPU6050
-  gestureDetected: string; // ESP32-CAM / APDS-9960 (e.g., 'GESTURE: SMILE (DETECTED)')
+  heartRate: number | null; // BPM (MAX30102)
+  spO2: number | null; // % (MAX30102)
+  temperature: number | null; // °C (MLX90614)
+  movementState: 'NORMAL - ACTIVIDAD LEVE' | 'REPOSO' | 'ACTIVIDAD MODERADA' | 'MOVIMIENTO BRUSCO' | null;
+  fallDetected: boolean | null; // MPU6050
+  gestureDetected: string | null; // ESP32-CAM / APDS-9960 (e.g., 'GESTURE: SMILE (DETECTED)')
   batteryLevel?: number; // %
   signalRssi?: number; // dBm
 }

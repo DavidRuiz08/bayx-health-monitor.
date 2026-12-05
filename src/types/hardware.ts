@@ -14,6 +14,7 @@ export interface Esp32Payload {
   gesture?: string;
   battery?: number;
   rssi?: number;
+  image?: string;
 }
 
 export interface HardwareDeviceStatus {
@@ -25,11 +26,11 @@ export interface HardwareDeviceStatus {
   lastPing: string;
   firmwareVersion: string;
   sensors: {
-    max30102: boolean;
-    mlx90614: boolean;
-    mpu6050: boolean;
-    ssd1306: boolean;
-    camera: boolean;
-    buzzer: boolean;
+    max30102: boolean | null;
+    mlx90614: boolean | null;
+    mpu6050: boolean | null;
+    ssd1306: boolean | null;
+    camera: boolean | null;
+    buzzer: boolean | null;
   };
 }

@@ -6,16 +6,15 @@
  */
 
 import React, { useState, useRef, useEffect } from 'react';
-import { Camera, RefreshCw, Eye, Sparkles, Video, Wifi, Maximize2, ShieldAlert } from 'lucide-react';
+import { Sparkles, Video, Wifi } from 'lucide-react';
 import { useHealthData } from '../context/HealthDataContext';
 
 export const LiveCameraView: React.FC = () => {
-  const { vitals, simulateEvent } = useHealthData();
-  const [streamMode, setStreamMode] = useState<'simulation' | 'webcam' | 'esp32_ip'>('simulation');
-  const [esp32IpUrl, setEsp32IpUrl] = useState<string>('http://192.168.1.145:81/stream');
+  const { vitals, cameraImage, simulateEvent } = useHealthData();
+  const [streamMode, setStreamMode] = useState<'simulation' | 'webcam' | 'esp32_ip'>('esp32_ip');
+  const [esp32IpUrl, setEsp32IpUrl] = useState('');
   const [isWebcamActive, setIsWebcamActive] = useState(false);
-  const [fps, setFps] = useState(24);
-  const [gestureText, setGestureText] = useState(vitals.gestureDetected || 'GESTURE: SMILE (DETECTED)');
+  const [gestureText, setGestureText] = useState(vitals.gestureDetected || 'Sin gesto reportado');
   const [flashLed, setFlashLed] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -25,6 +24,8 @@ export const LiveCameraView: React.FC = () => {
   useEffect(() => {
     if (vitals.gestureDetected) {
       setGestureText(vitals.gestureDetected);
+    } else {
+      setGestureText('Sin gesto reportado');
     }
   }, [vitals.gestureDetected]);
 
@@ -87,10 +88,10 @@ export const LiveCameraView: React.FC = () => {
         <div>
           <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-2">
             <Video className="w-4 h-4 text-cyan-500" />
-            Transmisión de Video en Vivo ("Live View & Gestures")
+            Imagen y video de la cámara ESP32
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Flujo capturado por ESP32-CAM · Algoritmo de Visión Computacional
+            Imagen recibida desde la cámara del dispositivo, o stream local configurable.
           </p>
         </div>
 
@@ -124,7 +125,7 @@ export const LiveCameraView: React.FC = () => {
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
             }`}
           >
-            IP Hardware (MJPEG)
+            Imagen ESP32
           </button>
         </div>
       </div>
@@ -134,34 +135,38 @@ export const LiveCameraView: React.FC = () => {
         {/* Source: ESP32-CAM IP Stream */}
         {streamMode === 'esp32_ip' && (
           <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center">
-            <img
-              src={esp32IpUrl}
-              alt="ESP32-CAM Live Stream"
-              className="w-full h-full object-contain"
-              onError={(e) => {
-                // If local IP is unreachable in sandbox
-                (e.target as HTMLElement).style.display = 'none';
-              }}
-            />
+            {cameraImage || esp32IpUrl ? (
+              <img
+                src={cameraImage || esp32IpUrl}
+                alt="Imagen recibida desde la cámara ESP32"
+                className="w-full h-full object-contain"
+                onError={(e) => {
+                  (e.target as HTMLElement).style.display = 'none';
+                }}
+              />
+            ) : (
+              <p className="text-sm text-slate-400">Esperando imagen de la ESP32 o una dirección de stream.</p>
+            )}
             <div className="mt-4 p-4 bg-slate-900/90 border border-slate-800 rounded-lg max-w-md">
-              <span className="text-xs font-mono text-cyan-400">Stream URL ESP32:</span>
+              <span className="text-xs font-mono text-cyan-400">URL de stream directo (opcional):</span>
               <div className="flex gap-2 mt-2">
                 <input
                   type="text"
                   value={esp32IpUrl}
                   onChange={(e) => setEsp32IpUrl(e.target.value)}
                   className="flex-1 px-3 py-1.5 text-xs font-mono bg-slate-950 border border-slate-700 rounded text-slate-200"
-                  placeholder="http://192.168.1.145:81/stream"
+                  placeholder="http://IP-DE-TU-ESP32:81/stream"
                 />
                 <button
+                  disabled={!esp32IpUrl}
                   onClick={() => {
-                    const img = document.querySelector('img[alt="ESP32-CAM Live Stream"]') as HTMLImageElement;
+                    const img = document.querySelector('img[alt="Imagen recibida desde la cámara ESP32"]') as HTMLImageElement | null;
                     if (img) {
                       img.style.display = 'block';
                       img.src = `${esp32IpUrl}?t=${Date.now()}`;
                     }
                   }}
-                  className="px-3 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white text-xs rounded font-medium"
+                  className="px-3 py-1.5 bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs rounded font-medium"
                 >
                   Conectar
                 </button>
@@ -224,11 +229,9 @@ export const LiveCameraView: React.FC = () => {
           </div>
 
           <div className="hidden sm:flex items-center gap-2 bg-slate-950/85 border border-slate-800 backdrop-blur-md px-2.5 py-1 rounded-lg text-[11px] font-mono text-slate-300">
-            <span className="text-cyan-400">● LIVE</span>
-            <span>·</span>
-            <span>{fps} FPS</span>
-            <span>·</span>
-            <span>OV2640 SENSOR</span>
+            <span className={cameraImage ? 'text-emerald-400' : 'text-slate-400'}>
+            ● {cameraImage ? 'IMAGEN RECIBIDA' : streamMode === 'simulation' ? 'SIMULACIÓN' : 'SIN DATOS'}
+            </span>
           </div>
         </div>
 
@@ -239,7 +242,7 @@ export const LiveCameraView: React.FC = () => {
           </div>
           <div className="flex items-center gap-2 bg-slate-950/80 px-2.5 py-1 rounded border border-slate-800">
             <Wifi className="w-3.5 h-3.5 text-emerald-400" />
-            <span>RSSI: {vitals.signalRssi || -58} dBm</span>
+            <span>RSSI: {vitals.signalRssi ?? '—'} dBm</span>
           </div>
         </div>
       </div>

@@ -92,9 +92,9 @@ export const HistoryAnalytics: React.FC = () => {
     );
   };
 
-  const hrData = history.map((h) => h.heartRate);
-  const spo2Data = history.map((h) => h.spO2);
-  const tempData = history.map((h) => h.temperature);
+  const hrData = history.map((h) => h.heartRate).filter((value): value is number => value !== null);
+  const spo2Data = history.map((h) => h.spO2).filter((value): value is number => value !== null);
+  const tempData = history.map((h) => h.temperature).filter((value): value is number => value !== null);
 
   return (
     <div className="flex flex-col gap-6">
@@ -163,29 +163,31 @@ export const HistoryAnalytics: React.FC = () => {
                   className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors"
                 >
                   <td className="py-2.5 px-4 text-slate-600 dark:text-slate-400 tabular-nums">
-                    {new Date(rec.timestamp).toLocaleTimeString()}
+                    {rec.timestamp ? new Date(rec.timestamp).toLocaleTimeString() : '—'}
                   </td>
                   <td className="py-2.5 px-4 font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
-                    {rec.heartRate}
+                    {rec.heartRate ?? '—'}
                   </td>
                   <td className="py-2.5 px-4 text-cyan-600 dark:text-cyan-400 tabular-nums">
-                    {rec.spO2}%
+                    {rec.spO2 === null ? '—' : `${rec.spO2}%`}
                   </td>
                   <td className="py-2.5 px-4 text-amber-600 dark:text-amber-400 tabular-nums">
-                    {rec.temperature.toFixed(1)}°C
+                    {rec.temperature === null ? '—' : `${rec.temperature.toFixed(1)}°C`}
                   </td>
                   <td className="py-2.5 px-4 text-slate-700 dark:text-slate-300 font-sans">
-                    {rec.movementState}
+                    {rec.movementState ?? 'Sin dato'}
                   </td>
                   <td className="py-2.5 px-4">
-                    {rec.fallDetected ? (
+                    {rec.fallDetected === null ? (
+                      <span className="text-slate-400">Sin dato</span>
+                    ) : rec.fallDetected ? (
                       <span className="text-rose-600 font-bold">¡DETECTADA!</span>
                     ) : (
                       <span className="text-slate-400">Normal</span>
                     )}
                   </td>
                   <td className="py-2.5 px-4 text-slate-600 dark:text-slate-300 font-sans">
-                    {rec.gestureDetected}
+                    {rec.gestureDetected ?? 'Sin dato'}
                   </td>
                 </tr>
               ))}

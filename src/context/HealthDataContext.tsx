@@ -4,16 +4,17 @@
  * BAYX Health Monitor - Real-Time Health & IoT Data Context
  */
 
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { VitalSigns, HealthAlert, PatientProfile } from '../types/health';
 import { CareTask } from '../types/task';
 import { HardwareDeviceStatus } from '../types/hardware';
-import { apiService, TelemetryResponse } from '../services/apiService';
+import { apiService } from '../services/apiService';
 import { soundService } from '../services/soundService';
 import { notificationService } from '../services/notificationService';
 
 interface HealthDataContextType {
   vitals: VitalSigns;
+  cameraImage: string | null;
   patient: PatientProfile;
   device: HardwareDeviceStatus;
   history: VitalSigns[];
@@ -32,16 +33,14 @@ interface HealthDataContextType {
 }
 
 const DEFAULT_VITALS: VitalSigns = {
-  deviceId: 'ESP32-S3-CAM-BAYX',
-  timestamp: new Date().toISOString(),
-  heartRate: 72,
-  spO2: 98,
-  temperature: 36.6,
-  movementState: 'NORMAL - ACTIVIDAD LEVE',
-  fallDetected: false,
-  gestureDetected: 'GESTURE: SMILE (DETECTED)',
-  batteryLevel: 94,
-  signalRssi: -58,
+  deviceId: '',
+  timestamp: '',
+  heartRate: null,
+  spO2: null,
+  temperature: null,
+  movementState: null,
+  fallDetected: null,
+  gestureDetected: null,
 };
 
 const DEFAULT_PATIENT: PatientProfile = {
@@ -67,20 +66,20 @@ const DEFAULT_PATIENT: PatientProfile = {
 };
 
 const DEFAULT_DEVICE: HardwareDeviceStatus = {
-  deviceId: 'ESP32-S3-CAM-BAYX',
+  deviceId: '',
   model: 'ESP32-S3-CAM V1.5 / GOOUUU',
-  ipAddress: '192.168.1.145',
-  macAddress: '24:D7:EB:18:25:A1',
-  status: 'ONLINE',
-  lastPing: new Date().toISOString(),
-  firmwareVersion: 'v1.4.2-bayx',
+  ipAddress: '',
+  macAddress: '',
+  status: 'OFFLINE',
+  lastPing: '',
+  firmwareVersion: 'No reportado',
   sensors: {
-    max30102: true,
-    mlx90614: true,
-    mpu6050: true,
-    ssd1306: true,
-    camera: true,
-    buzzer: true,
+    max30102: null,
+    mlx90614: null,
+    mpu6050: null,
+    ssd1306: null,
+    camera: null,
+    buzzer: null,
   },
 };
 
@@ -88,6 +87,7 @@ const HealthDataContext = createContext<HealthDataContextType | undefined>(undef
 
 export const HealthDataProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [vitals, setVitals] = useState<VitalSigns>(DEFAULT_VITALS);
+  const [cameraImage, setCameraImage] = useState<string | null>(null);
   const [patient, setPatient] = useState<PatientProfile>(DEFAULT_PATIENT);
   const [device, setDevice] = useState<HardwareDeviceStatus>(DEFAULT_DEVICE);
   const [history, setHistory] = useState<VitalSigns[]>([]);
@@ -96,155 +96,77 @@ export const HealthDataProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [isConnected, setIsConnected] = useState<boolean>(false);
   const [isMuted, setIsMuted] = useState<boolean>(() => soundService.getIsMuted());
 
-  const eventSourceRef = useRef<EventSource | null>(null);
-
   const toggleMute = () => {
     const nextMuted = !isMuted;
     setIsMuted(nextMuted);
     soundService.setMuted(nextMuted);
   };
 
-  // Initial Data Fetch
-  const refreshData = useCallback(async () => {
+  const refreshTelemetry = useCallback(async () => {
     try {
-      const [telemetry, histData, tasksData, alertsData] = await Promise.all([
-        apiService.getLatestTelemetry().catch(() => null),
-        apiService.getHistory(50).catch(() => ({ history: [] })),
-        apiService.getTasks().catch(() => ({ tasks: [] })),
-        apiService.getAlerts().catch(() => ({ alerts: [] })),
-      ]);
-
-      if (telemetry) {
-        setVitals(telemetry.vitals);
-        setDevice(telemetry.device);
-        setPatient(telemetry.patient);
-      }
-      if (histData && histData.history) {
-        setHistory(histData.history);
-      }
-      if (tasksData && tasksData.tasks) {
-        setTasks(tasksData.tasks);
-      }
-      if (alertsData && alertsData.alerts) {
-        setAlerts(alertsData.alerts);
-      }
+      const telemetry = await apiService.getLatestTelemetry();
+      setVitals(telemetry.vitals);
+      if (telemetry.cameraImage) setCameraImage(telemetry.cameraImage);
+      setDevice(telemetry.device);
+      setPatient(telemetry.patient);
+      setIsConnected(true);
+      setHistory((prev) => {
+        if (!telemetry.vitals.timestamp || prev.some((reading) => reading.timestamp === telemetry.vitals.timestamp)) {
+          return prev;
+        }
+        return [...prev, telemetry.vitals].slice(-100);
+      });
     } catch (err) {
-      console.warn('Initial data loading fallback:', err);
+      setIsConnected(false);
+      console.warn('No se pudo actualizar la telemetría:', err);
     }
   }, []);
 
-  // Connect to SSE stream for real-time synchronization
+  const refreshAdditionalData = useCallback(async () => {
+    const [histData, tasksData, alertsData] = await Promise.all([
+      apiService.getHistory(50).catch((err) => {
+        console.warn('No se pudo actualizar el historial:', err);
+        return null;
+      }),
+      apiService.getTasks().catch((err) => {
+        console.warn('No se pudieron actualizar las tareas:', err);
+        return null;
+      }),
+      apiService.getAlerts().catch((err) => {
+        console.warn('No se pudieron actualizar las alertas:', err);
+        return null;
+      }),
+    ]);
+
+    if (histData?.history) {
+      setHistory((prev) => {
+        const merged = new Map<string, VitalSigns>();
+        for (const reading of [...histData.history, ...prev]) {
+          const key = reading.timestamp || `${reading.deviceId}:${merged.size}`;
+          if (!merged.has(key)) merged.set(key, reading);
+        }
+        return [...merged.values()].slice(-100);
+      });
+    }
+    if (tasksData?.tasks) setTasks(tasksData.tasks);
+    if (alertsData?.alerts) setAlerts(alertsData.alerts);
+  }, []);
+
+  const refreshData = useCallback(
+    () => Promise.all([refreshTelemetry(), refreshAdditionalData()]).then(() => undefined),
+    [refreshTelemetry, refreshAdditionalData],
+  );
+
   useEffect(() => {
-    refreshData();
-
-    const connectSSE = () => {
-      try {
-        const es = new EventSource('/api/iot/events');
-        eventSourceRef.current = es;
-
-        es.onopen = () => {
-          setIsConnected(true);
-        };
-
-        es.addEventListener('initial', (e) => {
-          try {
-            const data = JSON.parse(e.data);
-            if (data.vitals) setVitals(data.vitals);
-            if (data.tasks) setTasks(data.tasks);
-            if (data.alerts) setAlerts(data.alerts);
-          } catch {
-            // Ignore parse errors
-          }
-        });
-
-        es.addEventListener('telemetry', (e) => {
-          try {
-            const newVitals: VitalSigns = JSON.parse(e.data);
-            setVitals(newVitals);
-            setHistory((prev) => [...prev.slice(-100), newVitals]);
-
-            if (newVitals.fallDetected) {
-              soundService.startCriticalAlarm();
-              notificationService.notifyAlert('¡CAÍDA DETECTADA!', 'Impacto registrado por el MPU6050 en el paciente.', 'critical');
-            }
-          } catch {
-            // Ignore parse errors
-          }
-        });
-
-        es.addEventListener('new_alert', (e) => {
-          try {
-            const newAlert: HealthAlert = JSON.parse(e.data);
-            setAlerts((prev) => [newAlert, ...prev.filter((a) => a.id !== newAlert.id)]);
-
-            if (newAlert.severity === 'critical') {
-              soundService.startCriticalAlarm();
-            } else if (newAlert.severity === 'warning') {
-              soundService.playWarningBeep();
-            }
-            notificationService.notifyAlert(newAlert.title, newAlert.message, newAlert.severity);
-          } catch {
-            // Ignore parse errors
-          }
-        });
-
-        es.addEventListener('alert_resolved', (e) => {
-          try {
-            const resolved: HealthAlert = JSON.parse(e.data);
-            setAlerts((prev) => prev.map((a) => (a.id === resolved.id ? resolved : a)));
-            soundService.stopAlarm();
-          } catch {
-            // Ignore parse errors
-          }
-        });
-
-        es.addEventListener('task_created', (e) => {
-          try {
-            const task: CareTask = JSON.parse(e.data);
-            setTasks((prev) => [task, ...prev.filter((t) => t.id !== task.id)]);
-          } catch {
-            // Ignore parse errors
-          }
-        });
-
-        es.addEventListener('task_updated', (e) => {
-          try {
-            const updatedTask: CareTask = JSON.parse(e.data);
-            setTasks((prev) => prev.map((t) => (t.id === updatedTask.id ? updatedTask : t)));
-          } catch {
-            // Ignore parse errors
-          }
-        });
-
-        es.addEventListener('task_deleted', (e) => {
-          try {
-            const { id } = JSON.parse(e.data);
-            setTasks((prev) => prev.filter((t) => t.id !== id));
-          } catch {
-            // Ignore parse errors
-          }
-        });
-
-        es.onerror = () => {
-          setIsConnected(false);
-          es.close();
-          // Retry connection after 4 seconds
-          setTimeout(connectSSE, 4000);
-        };
-      } catch {
-        setIsConnected(false);
-      }
-    };
-
-    connectSSE();
-
+    void refreshData();
+    const telemetryInterval = window.setInterval(() => void refreshTelemetry(), 5000);
+    const additionalDataInterval = window.setInterval(() => void refreshAdditionalData(), 15_000);
     return () => {
-      if (eventSourceRef.current) {
-        eventSourceRef.current.close();
-      }
+      window.clearInterval(telemetryInterval);
+      window.clearInterval(additionalDataInterval);
       soundService.stopAlarm();
     };
-  }, [refreshData]);
+  }, [refreshData, refreshTelemetry, refreshAdditionalData]);
 
   const resolveAlert = async (id: string, resolvedBy: string) => {
     try {
@@ -317,6 +239,7 @@ export const HealthDataProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     <HealthDataContext.Provider
       value={{
         vitals,
+        cameraImage,
         patient,
         device,
         history,

@@ -6,13 +6,15 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User, UserRole } from '../types/auth';
+import { API_BASE } from '../services/apiService';
 
 interface AuthContextType {
   user: User | null;
   isAuthenticated: boolean;
-  login: (email: string, role?: UserRole) => void;
+  isLoading: boolean;
+  login: (password: string) => Promise<void>;
   switchUserRole: (role: UserRole) => void;
-  logout: () => void;
+  logout: () => Promise<void>;
   availableUsers: User[];
 }
 
@@ -46,39 +48,40 @@ const DEMO_USERS: User[] = [
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(() => {
-    const saved = localStorage.getItem('bayx_current_user');
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch {
-        return DEMO_USERS[0];
-      }
-    }
-    return DEMO_USERS[0]; // Default logged-in user for instant usability
-  });
+  const [user, setUser] = useState<User | null>(() => import.meta.env.DEV ? DEMO_USERS[0] : null);
+  const [isLoading, setIsLoading] = useState(!import.meta.env.DEV);
 
   useEffect(() => {
-    if (user) {
-      localStorage.setItem('bayx_current_user', JSON.stringify(user));
-    } else {
-      localStorage.removeItem('bayx_current_user');
-    }
-  }, [user]);
+    if (import.meta.env.DEV) return;
 
-  const login = (email: string, role?: UserRole) => {
-    const matched = DEMO_USERS.find((u) => u.email.toLowerCase() === email.toLowerCase());
-    if (matched) {
-      setUser(matched);
-    } else {
-      setUser({
-        id: `usr-${Date.now()}`,
-        name: email.split('@')[0],
-        email,
-        role: role || 'Cuidador',
-        institution: 'BAYX Health Center',
-      });
+    void fetch(`${API_BASE}/api/auth/session`)
+      .then(async (response) => {
+        if (response.status === 401) return;
+        if (!response.ok) throw new Error(`No se pudo verificar la sesión (HTTP ${response.status}).`);
+        const data = await response.json() as { user: User };
+        setUser(data.user);
+      })
+      .catch((error: unknown) => {
+        console.error('Error al verificar la sesión privada:', error);
+      })
+      .finally(() => setIsLoading(false));
+  }, []);
+
+  const login = async (password: string) => {
+    if (import.meta.env.DEV) {
+      setUser(DEMO_USERS[0]);
+      return;
     }
+    const response = await fetch(`${API_BASE}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password }),
+    });
+    const data = await response.json() as { user?: User; error?: string };
+    if (!response.ok || !data.user) {
+      throw new Error(data.error || `No se pudo iniciar sesión (HTTP ${response.status}).`);
+    }
+    setUser(data.user);
   };
 
   const switchUserRole = (newRole: UserRole) => {
@@ -90,7 +93,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const logout = () => {
+  const logout = async () => {
+    if (!import.meta.env.DEV) {
+      const response = await fetch(`${API_BASE}/api/auth/logout`, { method: 'POST' });
+      if (!response.ok) throw new Error(`No se pudo cerrar la sesión (HTTP ${response.status}).`);
+    }
     setUser(null);
   };
 
@@ -99,6 +106,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         user,
         isAuthenticated: !!user,
+        isLoading,
         login,
         switchUserRole,
         logout,

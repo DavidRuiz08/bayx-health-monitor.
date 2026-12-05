@@ -20,7 +20,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { useHealthData } from '../context/HealthDataContext';
-import { apiService } from '../services/apiService';
+import { apiService, API_BASE } from '../services/apiService';
 
 export const HardwareApiGuide: React.FC = () => {
   const { vitals, simulateEvent } = useHealthData();
@@ -37,8 +37,7 @@ export const HardwareApiGuide: React.FC = () => {
   const [isSending, setIsSending] = useState(false);
   const [lastResponse, setLastResponse] = useState<string | null>(null);
 
-  const currentHost = typeof window !== 'undefined' ? window.location.origin : 'https://ais-dev-...';
-  const postUrl = `${currentHost}/api/iot/telemetry`;
+  const postUrl = `${API_BASE}/api/iot/telemetry`;
 
   const sampleJson = {
     deviceId: 'ESP32-S3-CAM-BAYX',
@@ -54,6 +53,7 @@ export const HardwareApiGuide: React.FC = () => {
 
   const curlCommand = `curl -X POST "${postUrl}" \\
   -H "Content-Type: application/json" \\
+  -H "X-Device-Token: TU_TOKEN_IOT" \\
   -d '${JSON.stringify(sampleJson, null, 2)}'`;
 
   const arduinoCode = `/*
@@ -84,6 +84,7 @@ const char* password = "TU_PASSWORD";
 
 // Endpoint de la aplicación BAYX
 const char* serverUrl = "${postUrl}";
+const char* deviceToken = "TU_TOKEN_IOT";
 
 // Configuración Pantalla OLED
 #define SCREEN_WIDTH 128
@@ -158,6 +159,7 @@ void loop() {
       HTTPClient http;
       http.begin(serverUrl);
       http.addHeader("Content-Type", "application/json");
+      http.addHeader("X-Device-Token", deviceToken);
 
       StaticJsonDocument<256> doc;
       doc["deviceId"] = "ESP32-S3-CAM-BAYX";
@@ -237,7 +239,7 @@ void loop() {
               <code className="text-amber-300 bg-slate-900/80 px-1 py-0.5 rounded">
                 Content-Type: application/json
               </code>{' '}
-              al siguiente endpoint:
+              y la cabecera privada <code className="text-amber-300">X-Device-Token</code> al siguiente endpoint:
             </p>
           </div>
           <Cpu className="w-8 h-8 text-cyan-400 shrink-0" />
