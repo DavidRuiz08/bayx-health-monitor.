@@ -48,7 +48,7 @@ El dashboard consulta `GET /api/iot/telemetry` cada 5 segundos y actualiza histo
 ```
 bayx-health-monitor/
 ├── api/                       # Función serverless para Vercel
-│   └── [...path].ts           # API privada conectada a Supabase Postgres
+│   └── index.ts               # API privada conectada a Supabase Postgres
 ├── src/
 │   ├── components/            # Componentes modulares de interfaz
 │   │   ├── Navbar.tsx         # Barra superior (Top Bar Contract 3 zonas)

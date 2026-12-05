@@ -55,6 +55,12 @@ const toRequest = (req: VercelRequest) => {
   }
 
   const method = req.method ?? 'GET';
+  const url = new URL(req.url ?? '/', `https://${host}`);
+  const routedPath = url.searchParams.get('path');
+  if (routedPath !== null) {
+    url.pathname = routedPath ? `/api/${routedPath}` : '/api';
+    url.searchParams.delete('path');
+  }
   const rawBody = req.body;
   const body =
     rawBody === undefined
@@ -65,7 +71,7 @@ const toRequest = (req: VercelRequest) => {
           ? rawBody.toString()
           : JSON.stringify(rawBody);
 
-  return new Request(`https://${host}${req.url ?? '/'}`, {
+  return new Request(url, {
     method,
     headers,
     ...(body !== undefined && method !== 'GET' && method !== 'HEAD' ? { body } : {}),
